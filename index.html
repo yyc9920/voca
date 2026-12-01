@@ -259,6 +259,7 @@ function inTick(){ const now = Date.now(), d = Math.min(now - inLast, 10000); in
   const id = S && S.set ? S.set.id : cfg.set; if (id) store.set(inKey(id), String(inTime(id) + d)); }
 setInterval(inTick, 5000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) inTick(); else inLast = Date.now(); });
+window.addEventListener('pagehide', () => { inTick(); if (S && !S.end) progress(); else if (window.studyNow) window.studyNow(); });
 function setSize(v){ cfg.size = v; store.set('vq-size', v); document.body.className = v; }
 setSize(cfg.size);
 
@@ -325,7 +326,7 @@ function study(set){
     fit(app.querySelector('.scard .sw'), 24);
     document.getElementById('card').onclick = () => { if (flipped) return; flipped = true;
       document.getElementById('back').hidden = false; document.getElementById('tapnote').hidden = true; document.getElementById('ans').hidden = false; fit(app.querySelector('.scard .sm'), 14); };
-    const every = () => { if ((st.known.length + st.miss) % 15 === 0 && st.q.length) prog(false); };
+    const every = () => { if ((st.known.length + st.miss) % 10 === 0 && st.q.length) prog(false); };
     document.getElementById('yes').onclick = () => { tick(); st.q.shift(); st.known.push(no); save(); every(); show(); };
     document.getElementById('no').onclick = () => { tick(); st.q.shift(); st.miss++; (st.again = st.again || []).push(no); save(); every(); show(); };
     document.getElementById('quit').onclick = () => { tick(); save(); finish(); };
@@ -522,7 +523,7 @@ function submit(timeout, away){
   }
   S.marks[S.i] = ok ? 'o' : 'x';
   if (S.round === 1 && ok && !it.rq) S.first[it.d]++;
-  if (S.round === 1 && !it.rq) { S.a1 = (S.a1 || 0) + 1; if (S.ad && it.d in S.ad) S.ad[it.d]++; if (S.a1 % 15 === 0 && S.a1 < S.n) progress(); }
+  if (S.round === 1 && !it.rq) { S.a1 = (S.a1 || 0) + 1; if (S.ad && it.d in S.ad) S.ad[it.d]++; if (S.a1 % 10 === 0 && S.a1 < S.n) progress(); }
   if (!ok && !it.again) S.wrong.push(it);
   if (!ok && !it.again) { S.everWrong.set((bl ? 's' : '') + it.w, {...it, typed: away ? '(화면 나감)' : v.trim() || '(빈칸)'}); }
   if (sim) { S.similar.set(it.w, {...it, typed: v.trim()}); S.reask = it; }
