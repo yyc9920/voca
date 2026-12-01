@@ -250,6 +250,15 @@ let cfg = {size: store.get('vq-size') || 'phone', name: '', cls: store.get('vq-c
 let S = null; // quiz state
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const fmt = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`; };
+// 총 공부시간(들어와 있던 시간): 반·이름이 있고 화면이 보이는 동안 지금 범위에 시간을 쌓음(기기에 범위마다 저장). 시트의 6번 칸으로 보냄(옛 '화면 나간 횟수' 칸).
+const inKey = id => 'vq-in-' + id;
+function inTime(id){ return +(store.get(inKey(id)) || 0) || 0; }
+let inLast = Date.now();
+function inTick(){ const now = Date.now(), d = Math.min(now - inLast, 10000); inLast = now;
+  if (document.hidden || !cfg.name.trim() || !cfg.cls) return;
+  const id = S && S.set ? S.set.id : cfg.set; if (id) store.set(inKey(id), String(inTime(id) + d)); }
+setInterval(inTick, 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) inTick(); else inLast = Date.now(); });
 function setSize(v){ cfg.size = v; store.set('vq-size', v); document.body.className = v; }
 setSize(cfg.size);
 
@@ -291,7 +300,7 @@ function study(set){
   st.ms = st.ms || 0; st.miss = st.miss || 0;
   const tick = () => { st.ms += Math.min(Date.now() - tLast, 90000); tLast = Date.now(); };
   const N = set.words.length;
-  const prog = done => beacon({cls: cfg.cls, name: cfg.name.trim(), set: `${set.book} ${set.name}`, score: `공부 ${done ? '완료' : '중'} · 알아요 ${st.known.length}/${N} · 헷갈림 ${st.miss}번`, wrong: '', away: '', time: fmt(st.ms), code: 'STUDY'});
+  const prog = done => beacon({cls: cfg.cls, name: cfg.name.trim(), set: `${set.book} ${set.name}`, score: `공부 ${done ? '완료' : '중'} · 알아요 ${st.known.length}/${N} · 헷갈림 ${st.miss}번`, wrong: '', away: (inTick(), fmt(inTime(set.id))), time: fmt(st.ms), code: 'STUDY'});
   window.studyNow = () => { tick(); store.set(studyKey(set.id), JSON.stringify(st)); prog(false); };
   prog(false);
   document.getElementById('title').textContent = `${set.book} ${set.name} 공부`;
@@ -340,7 +349,7 @@ function getRes(id){ try { return JSON.parse(store.get(resKey(id)) || '{}') || {
 function testBtn(set, id, label){ return `<button class="go" id="${id}">${label}</button>`; }
 function startDir(set, d){
   cfg.set = set.id; cfg.dir = d; store.set('vq-dir', d);
-  beacon({cls: cfg.cls, name: cfg.name.trim(), set: `${set.book} ${set.name}`, score: `시작함 · ${DIRS[d].lab}`, wrong: '', away: '', time: '', code: 'START'});
+  beacon({cls: cfg.cls, name: cfg.name.trim(), set: `${set.book} ${set.name}`, score: `시작함 · ${DIRS[d].lab}`, wrong: '', away: (inTick(), fmt(inTime(set.id))), time: '', code: 'START'});
   start();
 }
 function dirScreen(set){
@@ -548,7 +557,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) retu
 // 시트 수식은 '영→한 n/n'·'한→영 n/n'을 찾아 한글·영어 줄로 보여 줌. 섞어서 시험도 같은 꼴로 보냄.
 function mixScore(c){ return `섞어서 ${c.ek + c.ke}/${S.n} · 영→한 ${c.ek}/${S.nd.ek} · 한→영 ${c.ke}/${S.nd.ke}`; }
 function progress(){ if (!S || !S.dir || S.end) return;
-  beacon({cls: S.cls, name: S.name, set: `${S.set.book} ${S.set.name}`, score: `시험 중 · ` + (S.dir === 'mx' ? mixScore(S.round === 1 ? S.ad : S.nd) : `${DIRS[S.dir].lab} ${S.round === 1 ? (S.a1 || 0) : S.n}/${S.n}`) + (S.round > 1 ? ` · 다시 풀기 ${S.round - 1}회차` : ''), wrong: '', away: String(S.away), time: fmt(Date.now() - S.t0), code: 'PROG'}); }
+  beacon({cls: S.cls, name: S.name, set: `${S.set.book} ${S.set.name}`, score: `시험 중 · ` + (S.dir === 'mx' ? mixScore(S.round === 1 ? S.ad : S.nd) : `${DIRS[S.dir].lab} ${S.round === 1 ? (S.a1 || 0) : S.n}/${S.n}`) + (S.round > 1 ? ` · 다시 풀기 ${S.round - 1}회차` : ''), wrong: '', away: (inTick(), fmt(inTime(S.set.id))), time: fmt(Date.now() - S.t0), code: 'PROG'}); }
 
 function result(restored){
   cancelAnimationFrame(timerRaf); if (!restored) S.end = Date.now(); saveRun();
@@ -556,7 +565,7 @@ function result(restored){
   const ws = [...S.everWrong.values()].sort((a, b) => a.no - b.no);
   const dd = S.dir, mx = dd === 'mx', got = mx ? S.first.ek + S.first.ke : dd ? S.first[dd] : 0, pct = dd ? Math.round(got / S.n * 100) : 0;
   const score = (mx ? mixScore(S.first) : dd ? `${DIRS[dd].lab} ${S.first[dd]}/${S.n}` : `영→한 ${S.first.ek}/${S.n} · 한→영 ${S.first.ke}/${S.n}` + (S.nb ? ` · 빈칸 ${S.first.bl}/${S.nb}` : '')), secs = Math.round((S.end - S.t0) / 1000);
-  const f = {cls: S.cls, name: S.name, set: `${S.set.book} ${S.set.name}`, score, wrong: ws.map(x => `${x.lab || x.no} ${x.w}`).join(', ') || '없음', away: String(S.away), time: fmt(S.end - S.t0)};
+  const f = {cls: S.cls, name: S.name, set: `${S.set.book} ${S.set.name}`, score, wrong: ws.map(x => `${x.lab || x.no} ${x.w}`).join(', ') || '없음', away: (inTick(), fmt(inTime(S.set.id))), time: fmt(S.end - S.t0)};
   f.code = sign([f.cls, f.name, f.set, f.score, ws.length, f.away, secs].join('|')) + '-' + secs;
   const link = FORM + '?' + Object.entries(f).map(([k, v]) => `entry.${ENTRY[k]}=${encodeURIComponent(v)}`).join('&') + '&submit=Submit';
   const rr = getRes(S.set.id);
