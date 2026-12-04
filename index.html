@@ -553,17 +553,19 @@ function next(){
   if (S.i < S.queue.length) return ask();
   if (S.round === 1) sendFirst();
   if (S.wrong.length) { S.queue = shuffle(S.wrong); S.wrong = []; S.i = 0; S.round++; S.marks = []; progress(); return ask(); }
+  if (S.round > 1) sendRedo();
   result();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) return;
   if (S && !S.end) { S.away++; if (!locked) submit(false, true); progress(); } else if (window.studyNow) window.studyNow(); });
 // 처음 한 바퀴(모든 문제를 한 번씩)를 끝내면 바로 결과를 보냄(주안 님 2026-12-03: 틀린 것 다시 풀기까지 끝내야 보내져서 결과가 늦거나 안 옴).
 // 다시 풀기는 화면에서만 하고 시트로는 더 보내지 않음(✓ 결과를 '다시 푸는 중'이 덮지 않게). 옛 판에서 다시 풀기 중에 멈춘 기록은 setup()에서 보냄.
-function firstRec(o){
-  const set = o.set || SETS.find(s => s.id === o.setId), dd = o.dir, end = o.t1 || o.end || o.ts || Date.now();
+function firstRec(o, tail = '', endAt = 0){
+  const set = o.set || SETS.find(s => s.id === o.setId), dd = o.dir, end = endAt || o.t1 || o.end || o.ts || Date.now();
   const ws = (o.everWrong instanceof Map ? [...o.everWrong.values()] : (o.everWrong || []).map(e => e[1])).sort((a, b) => a.no - b.no);
-  const score = dd === 'mx' ? `섞어서 ${o.first.ek + o.first.ke}/${o.n} · 영→한 ${o.first.ek}/${o.nd.ek} · 한→영 ${o.first.ke}/${o.nd.ke}`
+  let score = dd === 'mx' ? `섞어서 ${o.first.ek + o.first.ke}/${o.n} · 영→한 ${o.first.ek}/${o.nd.ek} · 한→영 ${o.first.ke}/${o.nd.ke}`
     : dd ? `${DIRS[dd].lab} ${o.first[dd]}/${o.n}` : `영→한 ${o.first.ek}/${o.n} · 한→영 ${o.first.ke}/${o.n}` + (o.nb ? ` · 빈칸 ${o.first.bl}/${o.nb}` : '');
+  score += tail;
   const secs = Math.round((end - o.t0) / 1000);
   const f = {cls: o.cls, name: o.name, set: `${set.book} ${set.name}`, score, wrong: ws.map(x => `${x.lab || x.no} ${x.w}`).join(', ') || '없음', away: (inTick(), fmt(inTime(set.id))), time: fmt(end - o.t0)};
   f.code = sign([f.cls, f.name, f.set, f.score, ws.length, f.away, secs].join('|')) + '-' + secs;
@@ -574,6 +576,10 @@ function sendFirst(){ if (!S || S.sent) return;
   const dd = S.dir; if (dd) { const got = dd === 'mx' ? S.first.ek + S.first.ke : S.first[dd], rr = getRes(S.set.id);
     rr[dd] = {pct: Math.round(got / S.n * 100), a: got, n: S.n, t: fmt(S.t1 - S.t0)}; store.set(resKey(S.set.id), JSON.stringify(rr)); }
   saveRun(); }
+// 틀린 것 다시 풀기까지 끝내면 처음 점수 뒤에 ' · 다시 풀기 끝 n회'를 붙여 한 번 더 보냄(주안 님 2026-12-04). 시트 칸에 '틀린 것 다시 풀기 ✓'로 보임.
+function sendRedo(){ if (!S || S.redoSent) return;
+  S.redoSent = true; saveRun();
+  beacon(firstRec(S, ` · 다시 풀기 끝 ${S.round - 1}회`, Date.now())); }
 // 시트 수식은 '영→한 n/n'·'한→영 n/n'을 찾아 한글·영어 줄로 보여 줌. 섞어서 시험도 같은 꼴로 보냄.
 function mixScore(c){ return `섞어서 ${c.ek + c.ke}/${S.n} · 영→한 ${c.ek}/${S.nd.ek} · 한→영 ${c.ke}/${S.nd.ke}`; }
 function progress(){ if (!S || !S.dir || S.end || S.sent) return;
@@ -603,7 +609,7 @@ function result(restored){
       <div><b>${S.round - 1}번</b><span>다시 풀기 횟수</span></div>
     </div>
     <div class="stamp"><b>끝낸 시각 ${when}</b><br>퀴즈 중 다른 화면에 다녀온 횟수: ${S.away}번</div>
-    <p class="sentok">✓ 모든 문제를 한 번씩 푼 순간 선생님께 결과를 자동으로 보냈어요.</p>
+    <p class="sentok">✓ 모든 문제를 한 번씩 푼 순간 선생님께 결과를 자동으로 보냈어요.${S.round > 1 ? ' 틀린 것 다시 풀기를 끝낸 것도 보냈어요.' : ''}</p>
     ${other && !rr[other] ? `<button class="go" id="other">이어서 ${DIRS[other].name} 보기</button>` : ''}
     <button class="go again" id="home">처음으로</button>
     <p class="note">틀린 단어를 3번씩 써요. <a href="${esc(link)}" target="_blank" rel="noopener">선생님 표에 기록이 안 보이면 여기를 눌러 다시 보내기</a></p>
