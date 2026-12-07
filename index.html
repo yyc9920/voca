@@ -81,6 +81,11 @@ form.ans button{flex:none;border:0;border-radius:12px;background:var(--navy);col
 .fb.sim b{color:var(--sim)}
 .fb .right{font-size:18px;font-weight:700;margin-top:2px;overflow-wrap:anywhere}
 .fb .hint{font-size:13px;color:var(--sub);margin-top:4px}
+/* 빈칸 엔터 경고: 단어를 가림(주안 님 2026-12-07) */
+.warn{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--navy);color:#fff;font-size:26px;font-weight:800;text-align:center;padding:16px}
+.warn small{font-size:14px;font-weight:600;opacity:.85}
+@keyframes nudge{0%,100%{transform:none}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+form.ans button.nudge{animation:nudge .3s 2}
 .dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:16px}
 .dots i{width:12px;height:12px;border-radius:3px;background:var(--navy2)}
 .dots i.o{background:var(--ok)}.dots i.x{background:var(--no)}.dots i.c{outline:2px solid var(--navy)}
@@ -350,7 +355,7 @@ function study(set){
   }
   save(); show();
 }
-const DIRS = {ek: {lab: '영→한', name: '한글 시험', sub: '영어를 보고 뜻을 한글로'}, ke: {lab: '한→영', name: '영어 시험', sub: '뜻을 보고 영어로'}, mx: {lab: '섞어서', name: '섞어서 시험', sub: '한글·영어 문제가 섞여서 한 번씩'}};
+const DIRS = {ek: {lab: '영→한', name: '한글 시험', sub: '영어를 보고 뜻을 한글로'}, ke: {lab: '한→영', name: '영어 시험', sub: '뜻을 보고 영어로'}, mx: {lab: '섞어서', name: '섞어서 시험', sub: '앞 절반은 한글, 뒤 절반은 영어 · 단어는 볼 때마다 무작위'}};
 function resKey(id){ return 'vq-res-' + id; }
 function getRes(id){ try { return JSON.parse(store.get(resKey(id)) || '{}') || {}; } catch (e) { return {}; } }
 function testBtn(set, id, label){ return `<button class="go" id="${id}">${label}</button>`; }
@@ -458,9 +463,9 @@ function start(){
   const set = SETS.find(s => s.id === cfg.set);
   const words = set.words.map(([no, w, m, x, dm]) => ({no, w, m, x: x ? x.split('|') : [], dm: dm || ''})), sents = set.sents || [];
   const dir = cfg.dir === 'ke' || cfg.dir === 'mx' ? cfg.dir : 'ek';
-  // 섞어서: 단어마다 한 번, 절반은 영→한·절반은 한→영(홀수면 남는 하나는 무작위)
-  const half = Math.floor(words.length / 2), ds = shuffle(words.map((_, k) => k < half ? 'ek' : k < half * 2 ? 'ke' : (Math.random() < 0.5 ? 'ek' : 'ke')));
-  const queue = shuffle(words).map((x, k) => ({...x, d: dir === 'mx' ? ds[k] : dir}));
+  // 섞어서: 단어마다 한 번. 앞 절반은 영→한, 뒤 절반은 한→영으로 묶어서(자판을 한 번만 바꿈), 어느 단어가 어느 쪽인지는 볼 때마다 무작위(주안 님 2026-12-07). 홀수면 남는 하나는 무작위.
+  const nEk = Math.floor(words.length / 2) + (words.length % 2 && Math.random() < 0.5 ? 1 : 0);
+  const queue = shuffle(words).map((x, k) => ({...x, d: dir === 'mx' ? (k < nEk ? 'ek' : 'ke') : dir}));
   S = {set, cls: cfg.cls, name: cfg.name.trim(), dir, t0: Date.now(), away: 0, round: 1, a1: 0, ad: {ek: 0, ke: 0},
        nd: {ek: queue.filter(x => x.d === 'ek').length, ke: queue.filter(x => x.d === 'ke').length},
        queue,
@@ -470,11 +475,15 @@ function start(){
   ask();
 }
 
-let timerRaf = 0, deadline = 0, locked = false, nextT = 0;
+let timerRaf = 0, deadline = 0, locked = false, nextT = 0, needTap = false, tapAt = 0, warned = false, warnT = 0;
+function hideWarn(){ clearTimeout(warnT); const w = document.getElementById('warn'); if (w) w.remove(); }
+function showWarn(){ hideWarn(); const c = document.querySelector('.card'); if (!c) return;
+  const w = document.createElement('div'); w.className = 'warn'; w.id = 'warn'; w.innerHTML = '답을 적으세요<small>빈칸으로 한 번 더 누르면 오답이에요</small>'; c.appendChild(w);
+  warnT = setTimeout(hideWarn, 3000); document.getElementById('a').focus({preventScroll: true}); }
 function ask(){
   cancelAnimationFrame(timerRaf); clearTimeout(nextT);
   const it = S.queue[S.i], ek = it.d === 'ek', bl = it.d === 'bl';
-  const stage = it.again ? '틀린 단어 · 정답 보고 다시 쓰기' : it.rq ? (ek ? '교재 뜻으로 다시 쓰기' : '교재 단어로 다시 쓰기') : S.round === 1 ? (S.dir === 'mx' ? (ek ? '섞어서 시험 · 영어 보고 뜻 쓰기' : '섞어서 시험 · 뜻 보고 영어 쓰기') : ek ? '한글 시험 · 영어 보고 뜻 쓰기' : bl ? '문장 빈칸 채우기' : '영어 시험 · 뜻 보고 영어 쓰기') : `다시 풀기 ${S.round - 1}회차 · 틀린 것만`;
+  const stage = it.again ? '틀린 단어 · 정답 보고 다시 쓰기' : it.rq ? (ek ? '교재 뜻으로 다시 쓰기' : '교재 단어로 다시 쓰기') : S.round === 1 ? (S.dir === 'mx' ? (ek ? '1부 한글 시험 · 영어 보고 뜻 쓰기' : '2부 영어 시험 · 뜻 보고 영어 쓰기 (영어 자판)') : ek ? '한글 시험 · 영어 보고 뜻 쓰기' : bl ? '문장 빈칸 채우기' : '영어 시험 · 뜻 보고 영어 쓰기') : `다시 풀기 ${S.round - 1}회차 · 틀린 것만`;
   const done = S.i / S.queue.length * 100;
   if (!document.getElementById('q')) {
     app.innerHTML = `<div class="bar"><span class="stage" id="stage"></span><span class="count" id="count"></span></div>
@@ -482,7 +491,13 @@ function ask(){
     <div class="play"><div class="card"><span class="dir" id="dir"></span><span class="no" id="no"></span><div class="q" id="q"></div><span class="left" id="left"></span><div class="timer" id="tm"></div></div>
     <div><form class="ans" id="f"><input class="txt" id="a" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button id="ok">확인</button></form>
     <div class="fb" id="fb" hidden></div><div class="dots" id="dots"></div></div></div>`;
-    document.getElementById('f').onsubmit = e => { e.preventDefault(); if (locked) next(); else submit(false); };
+    // 틀렸을 때(또는 비슷한 뜻 인정)는 엔터로 못 넘어가고 버튼을 눌러야 함. 빈칸 엔터는 문제마다 한 번 경고(단어를 가림, 3초)(주안 님 2026-12-07).
+    const okBtn = document.getElementById('ok'); okBtn.addEventListener('pointerdown', () => { tapAt = Date.now(); });
+    document.getElementById('f').onsubmit = e => { e.preventDefault();
+      const tapped = Date.now() - tapAt < 1500;
+      if (locked) { if (needTap && !tapped) { okBtn.classList.remove('nudge'); void okBtn.offsetWidth; okBtn.classList.add('nudge'); return; } return next(); }
+      if (!document.getElementById('a').value.trim() && !warned) { warned = true; return showWarn(); }
+      submit(false); };
   }
   document.getElementById('stage').textContent = stage;
   document.getElementById('count').textContent = `${S.i + 1} / ${S.queue.length}`;
@@ -495,7 +510,7 @@ function ask(){
   const a = document.getElementById('a'); a.value = ''; a.placeholder = ek ? '뜻을 입력' : bl ? '빈칸 낱말을 영어로' : '영어 단어 입력'; a.lang = ek ? 'ko' : 'en';
   document.getElementById('fb').hidden = true; document.getElementById('ok').textContent = '확인';
   drawDots(); saveRun();
-  locked = false; a.focus({preventScroll: true});
+  locked = false; needTap = false; warned = false; hideWarn(); a.focus({preventScroll: true});
   const secs = bl ? cfg.sec * 2 : cfg.sec;
   deadline = performance.now() + secs * 1000;
   const tm = document.getElementById('tm'), left = document.getElementById('left');
@@ -513,7 +528,7 @@ function drawDots(){
   el.innerHTML = S.queue.map((x, k) => `<i class="${S.marks[k] || ''}${k === S.i ? ' c' : ''}"></i>`).join('');
 }
 function submit(timeout, away){
-  if (locked) return; locked = true; cancelAnimationFrame(timerRaf);
+  if (locked) return; locked = true; cancelAnimationFrame(timerRaf); hideWarn();
   const it = S.queue[S.i], a = document.getElementById('a'), v = a.value, bl = it.d === 'bl';
   let ok = false, sim = false, typo = false;
   // 맞춤법 실수로 인정할 때, 같은 범위의 다른 단어 뜻과 맞으면 인정하지 않음
@@ -542,14 +557,14 @@ function submit(timeout, away){
     fb.className = 'fb sim';
     fb.innerHTML = it.d === 'ke' ? `<b>정답 인정!</b> ${esc(v.trim())}도 이 뜻이 있어요. 이 범위의 교재 단어는 따로 있어요.<div class="right">${esc(it.w)} : ${esc(it.m)}</div><div class="hint">다시 풀기를 누르면 같은 뜻을 한 번 더 물어봐요. 교재 단어로 써 보세요.</div>`
       : `<b>정답 인정!</b> 비슷한 뜻이에요. 교재 뜻을 기억하세요.<div class="right">${esc(it.w)} : ${esc(it.m)}</div><div class="hint">내가 쓴 답: ${esc(v.trim())} · 다시 풀기를 누르면 같은 단어를 교재 뜻으로 한 번 더 물어봐요.</div>`;
-    okb.textContent = '다시 풀기'; drawDots(); saveRun();
+    okb.textContent = '다시 풀기'; needTap = true; drawDots(); saveRun();
   } else if (ok) {
     fb.className = 'fb ok'; fb.textContent = (typo ? '정답! 맞춤법만 확인해요 →' : '정답!') + (it.d === 'ek' ? `  ${it.m}` : '');
     drawDots(); saveRun(); nextT = setTimeout(next, typo ? 1600 : 700);
   } else {
     fb.className = 'fb no';
     fb.innerHTML = `<b>${away ? '화면을 나가서 오답이에요' : timeout ? '시간 초과' : '틀렸어요'}</b><div class="right">${bl ? esc(it.f) : `${esc(it.w)} : ${esc(it.m)}`}</div><div class="hint">${v.trim() && !away ? `내가 쓴 답: ${esc(v.trim())} · ` : ''}${it.again ? '다음 문제를 누르면 넘어가요. 이 단어는 끝에 한 번 더 나와요.' : '다시 풀기를 누르면 이 단어를 정답 보고 한 번 더 써요.'}</div>`;
-    okb.textContent = it.again ? '다음 문제' : '다시 풀기'; drawDots(); saveRun();
+    okb.textContent = it.again ? '다음 문제' : '다시 풀기'; needTap = true; drawDots(); saveRun();
   }
 }
 function next(){
@@ -558,7 +573,7 @@ function next(){
   S.i++;
   if (S.i < S.queue.length) return ask();
   if (S.round === 1) sendFirst();
-  if (S.wrong.length) { S.queue = shuffle(S.wrong); S.wrong = []; S.i = 0; S.round++; S.marks = []; progress(); return ask(); }
+  if (S.wrong.length) { S.queue = S.dir === 'mx' ? [...shuffle(S.wrong.filter(x => x.d === 'ek')), ...shuffle(S.wrong.filter(x => x.d !== 'ek'))] : shuffle(S.wrong); S.wrong = []; S.i = 0; S.round++; S.marks = []; progress(); return ask(); }
   if (S.round > 1) sendRedo();
   result();
 }
