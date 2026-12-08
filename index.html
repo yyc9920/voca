@@ -147,8 +147,8 @@ body.pad .res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);g
 .wr .wm{font-size:16px;font-weight:700;color:var(--navy);word-break:keep-all;overflow-wrap:anywhere}
 .wr .sayb{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:2px 9px;font:inherit;font-size:14px;cursor:pointer;margin-left:6px;vertical-align:2px;min-height:30px}
 .wr .cov{display:block;border:0;border-radius:10px;background:var(--line);color:var(--sub);font:inherit;font-size:13px;padding:8px 6px;width:100%;cursor:pointer;min-height:38px}
-body.pad .wr{grid-template-columns:4em minmax(0,1fr) minmax(0,1.3fr);padding:12px 10px}
-body.pad .wr .ww b{font-size:24px}body.pad .wr .wm{font-size:18px}
+/* 아이패드: 한 줄에 두 단어(1·2, 3·4 …, 주안 님 2026-12-08) */body.pad .wl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}body.pad .wl .wr{grid-template-columns:3.4em minmax(0,1fr) minmax(0,1.2fr);padding:10px 8px}body.pad .wl .wr:nth-child(even){background:none}body.pad .wl .wr:nth-child(4n+1),body.pad .wl .wr:nth-child(4n+2){background:var(--navy2)}
+body.pad .wr .ww b{font-size:22px}body.pad .wr .wm{font-size:17px}
 .go.list{background:var(--card);color:var(--navy);border:2px dashed var(--navy);margin-top:10px}
 </style>
 
