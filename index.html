@@ -1067,6 +1067,8 @@ function parseWrong(w, set){ if (!w || w === '없음') return [];
   const byW = {}; set.words.forEach(x => byW[x[1]] = x);
   return w.split(', ').map(t => t.replace(/^\S+\s/, '')).map(x => byW[x] ? [byW[x][1], byW[x][2]] : [x, '']); }
 function studyPct(id){ try { const o = JSON.parse(store.get(studyKey(id)) || 'null'); const s = setById(id); if (!o || !s) return 0; return o.done ? 100 : Math.round((o.known || []).length / s.words.length * 100); } catch (e) { return 0; } }
+// 숙제 끝 기준: 시험 정답률 90% 이상, UPenn은 100%(주안 님 2026-12-08)
+function passOf(){ return ME && ME.cls === 'UPenn' ? 100 : 90; }
 function summary(id){
   const set = setById(id); if (!set) return null;
   const lab = `${set.book} ${set.name}`, rows = (RECS || []).filter(x => x.r === lab).sort((a, b) => a.t.localeCompare(b.t));
@@ -1076,8 +1078,9 @@ function summary(id){
   else { const rr = getRes(id), r = rr.mx || rr.ek || rr.ke; if (r) { o.p = r.pct; o.a = `${r.a}/${r.n}`; o.tt = mins(r.t); o.local = true; const run = loadRun(); o.redo = !(run && run.setId === id && !run.redoSent && r.pct < 100); o.oo = 0; } }
   const sd = rows.filter(x => /^공부 완료/.test(x.s));
   o.sp = sd.length ? 100 : studyPct(id); o.st = sd.length ? Math.max(...sd.map(x => mins(x.tm))) : 0;
-  o.done = o.p != null && o.redo;
-  o.why = o.p == null ? (o.sp ? `공부 ${o.sp}% · 시험 안 봄` : '시험 안 봄') : !o.redo ? '틀린 것 다시 풀기 안 끝남' : '';
+  if (o.p != null) o.best = Math.max(o.p, ...tests.map(x => { const q = pctOf(x.s); return Math.round(q.a / q.n * 100); }));
+  o.done = o.best != null && o.best >= passOf();
+  o.why = o.p == null ? (o.sp ? `공부 ${o.sp}% · 시험 안 봄` : '시험 안 봄') : !o.done ? `시험 ${o.best}% · ${passOf()}% 안 됨` : '';
   return o;
 }
 function tier(p){ return p === 100 ? 't100' : p >= 90 ? 't90' : 't80'; }
@@ -1096,7 +1099,7 @@ function hDone(h){ const ss = h.s.filter(setById); return ss.length > 0 && ss.ev
 function hName(h){ const ps = h.s.map((id, j) => { const s = setById(id); const nm = s ? s.name : (id.startsWith('HB') ? `DAY ${+id.slice(2)}` : id); return h.tg[j] ? `${nm} ${h.tg[j]}` : nm; });
   const s0 = setById(h.s[0]); return `${s0 ? s0.book : '해커스'} ${ps.join(' + ')}`; }
 function hRows(h){ return `<div class="hrows">${h.s.map((id, j) => { const s = setById(id), o = s ? summary(id) : null;
-  return `<div class="hr"><div class="hrh"><b class="en">${esc(s ? s.name : 'DAY ' + (+id.slice(2)))}</b>${h.tg[j] ? `<span class="htag">${esc(h.tg[j])}</span>` : ''}<em>${o ? `공부 ${o.sp}% · 시험 ${o.p != null ? o.p + '%' : '아직'}${o.done ? ' ✓' : ''}` : '곧 들어와요'}</em></div>
+  return `<div class="hr"><div class="hrh"><b class="en">${esc(s ? s.name : 'DAY ' + (+id.slice(2)))}</b>${h.tg[j] ? `<span class="htag">${esc(h.tg[j])}</span>` : ''}<em>${o ? `공부 ${o.sp}% · 시험 ${o.p != null ? o.best + '%' : '아직'}${o.done ? ' ✓' : o.p != null ? ` · ${passOf()}% 넘기기` : ''}` : '곧 들어와요'}</em></div>
     ${o ? `<div class="two"><button class="go study" data-hs="${j}">📖 공부하기</button><button class="go" data-ht="${j}">📝 시험 보기</button></div>` : ''}</div>`; }).join('')}</div>`; }
 // 로그인
 let lg = {cls: '', name: '', code: ''};
@@ -1155,7 +1158,7 @@ function mine(){
       <b class="en big">${esc(hName(cur))}</b><div class="due">${esc(kday(cur.d))} 수업 전까지<br>${PRE ? '배운 범위 복습 + 다음 범위 예습' : '공부 + 섞어서 시험'}</div></div>
       <div class="dbox"><small>남은 날</small><b class="en${n <= 0 ? ' d0' : ''}">${ddTxt(n)}</b></div></div>
       ${one ? (o ? `<div class="m"><span>공부</span><i><u style="width:${o.sp}%"></u></i><em>${o.sp}%</em></div>
-      <div class="m"><span>시험</span><i><u style="width:${o.p != null ? 100 : 0}%"></u></i><em>${o.p != null ? o.p + '%' : '아직'}</em></div>
+      <div class="m"><span>시험</span><i><u style="width:${o.p != null ? o.best : 0}%"></u></i><em>${o.p != null ? o.best + '%' + (o.done ? ' ✓' : '') : '아직'}</em></div>
       <div class="two"><button class="go study" data-hs="0">📖 공부하기</button><button class="go" data-ht="0">📝 시험 보기</button></div>`
       : `<p class="note">이 범위 단어는 곧 앱에 들어와요. 그동안 교재로 공부해요.</p>`) : hRows(cur)}</section>`; }
   else nowBox = `<section class="now"><span class="badge">이번 숙제</span><p class="note">지금은 정해진 숙제가 없어요. 아래 지난 기록이나 다른 범위를 복습해요.</p></section>`;
