@@ -134,6 +134,22 @@ a.go{text-decoration:none;text-align:center}
 .rbtn[hidden]{display:none}
 .again{margin-top:10px;background:transparent;color:var(--navy);border:2px solid var(--navy)}
 body.pad .res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:0 36px;align-items:start}
+/* 한눈에 보기: 범위 단어 전체를 한 페이지 목록으로(주안 님 2026-12-08, 기록은 안 보냄) */
+.lctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
+.lctl .lab{font-size:14px;color:var(--sub);margin-right:2px}
+.wl{border-top:2px solid var(--navy)}
+.wr{display:grid;grid-template-columns:3.2em minmax(0,1fr) minmax(0,1.15fr);gap:4px 10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.wr:nth-child(even){background:var(--navy2)}
+.wr .wn{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.wr .ww b{font:700 20px/1.2 Outfit,"Noto Sans KR",sans-serif;overflow-wrap:anywhere}
+.wr .ww .emo{font-size:22px;margin-right:4px}
+.wr .wi{font-size:13px;color:var(--sub);margin-top:2px}
+.wr .wm{font-size:16px;font-weight:700;color:var(--navy);word-break:keep-all;overflow-wrap:anywhere}
+.wr .sayb{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:2px 9px;font:inherit;font-size:14px;cursor:pointer;margin-left:6px;vertical-align:2px;min-height:30px}
+.wr .cov{display:block;border:0;border-radius:10px;background:var(--line);color:var(--sub);font:inherit;font-size:13px;padding:8px 6px;width:100%;cursor:pointer;min-height:38px}
+body.pad .wr{grid-template-columns:4em minmax(0,1fr) minmax(0,1.3fr);padding:12px 10px}
+body.pad .wr .ww b{font-size:24px}body.pad .wr .wm{font-size:18px}
+.go.list{background:var(--card);color:var(--navy);border:2px dashed var(--navy);margin-top:10px}
 </style>
 
 <div class="head"><div class="in"><div><h1 id="title">VOCA HOMEWORK</h1><p id="sub">단어마다 제한시간 안에 뜻과 영어를 써 보세요.</p></div></div></div>
@@ -332,7 +348,7 @@ function study(set){
       <div class="prog"><i style="width:${st.known.length / total * 100}%"></i></div>
       <div class="scard" id="card">${front}<div id="back" hidden>${back}</div><p class="note" id="tapnote">카드를 누르면 뜻이 나와요</p></div>
       <div class="sbtn" id="ans" hidden><button class="go no2" id="no">헷갈려요</button><button class="go ok2" id="yes">알아요</button></div>
-      <button class="go again" id="quit">공부 끝내기</button>`;
+      <button class="go again" id="quit">공부 끝내기</button><button class="go list" id="tolist">📋 단어 ${total}개 한눈에 보기</button>`;
     const sb = document.getElementById('say'); if (sb) { sb.onclick = e => { e.stopPropagation(); say(w); }; }
     fit(app.querySelector('.scard .sw'), 24);
     document.getElementById('card').onclick = () => { if (flipped) return; flipped = true;
@@ -341,6 +357,7 @@ function study(set){
     document.getElementById('yes').onclick = () => { tick(); st.q.shift(); st.known.push(no); save(); every(); show(); };
     document.getElementById('no').onclick = () => { tick(); st.q.shift(); st.miss++; (st.again = st.again || []).push(no); save(); every(); show(); };
     document.getElementById('quit').onclick = () => { tick(); save(); finish(); };
+    document.getElementById('tolist').onclick = () => { tick(); save(); prog(false); try { localStorage.removeItem('vq-studying'); } catch (e) {} wordList(set); };
   }
   function finish(){
     const total = set.words.length, done = !!st.done;
@@ -354,6 +371,37 @@ function study(set){
     document.getElementById('home').onclick = setup;
   }
   save(); show();
+}
+// 한눈에 보기: 범위 단어를 한 페이지에 목록으로. 뜻 가리기·영어 가리기(누르면 보임), 🔊 듣기. 시트로 기록은 안 보냄.
+function wordList(set){
+  window.studyNow = null; loadAudio(set.id);
+  const ebs = set.book === 'EBS', info = STUDY[set.id] || {};
+  let hide = '';
+  const wCell = i => { const [no, w] = set.words[i], pr = PRON[w], parts = ebs ? (info[no] || [''])[0] : '';
+    return `${parts ? `<span class="emo">${esc(parts)}</span>` : ''}<b>${esc(w)}</b>${AUD[w] ? `<button class="sayb" data-w="${esc(w)}" aria-label="듣기">🔊</button>` : ''}${pr ? `<div class="wi">${esc(pr[0])} ${esc(pr[1])}</div>` : ''}`; };
+  const wireSay = el => el.querySelectorAll('.sayb').forEach(b => b.onclick = () => say(b.dataset.w));
+  document.getElementById('title').textContent = `${set.book} ${set.name} 단어 목록`;
+  document.getElementById('sub').textContent = `${set.words.length}개를 한눈에 · 가리기를 켜고 스스로 확인해 보세요`;
+  function draw(){
+    const rows = set.words.map(([no, w, m], i) => {
+      const ww = hide === 'w' ? `<button class="cov" data-i="${i}">영어 보기</button>` : wCell(i);
+      const wm = hide === 'm' ? `<button class="cov" data-i="${i}">뜻 보기</button>` : esc(m);
+      return `<div class="wr"><span class="wn">${esc(no)}</span><div class="ww">${ww}</div><div class="wm">${wm}</div></div>`;
+    }).join('');
+    app.innerHTML = `<div class="lctl"><span class="lab">가리기</span>${[['', '안 가림'], ['m', '뜻 가리기'], ['w', '영어 가리기']].map(([k, l]) => `<button class="chip" data-hide="${k}" aria-pressed="${hide === k}">${l}</button>`).join('')}</div>
+      <div class="wl">${rows}</div>
+      <div class="rbtn" style="margin-top:18px"><button class="go study" id="lstudy">📖 카드로 공부하기</button>${testBtn(set, 'ltest', '📝 시험 보기')}<button class="go again" id="lhome">처음으로</button></div>
+      <p class="note need" id="need" hidden></p>`;
+    app.querySelectorAll('[data-hide]').forEach(b => b.onclick = () => { hide = b.dataset.hide; draw(); });
+    // 가린 칸을 누르면 그 칸만 바꿈(목록 전체를 다시 그리지 않아 스크롤이 그대로)
+    app.querySelectorAll('.cov').forEach(b => b.onclick = () => { const i = +b.dataset.i, c = b.parentElement;
+      if (c.classList.contains('ww')) { c.innerHTML = wCell(i); wireSay(c); } else c.textContent = set.words[i][2]; });
+    wireSay(app);
+    wireTest(set, 'ltest');
+    document.getElementById('lstudy').onclick = () => { if (cfg.name.trim() && cfg.cls) return study(set); const h = document.getElementById('need'); h.textContent = '카드 공부는 기록이 선생님께 가요. 처음 화면에서 반을 고르고 이름을 먼저 써 주세요.'; h.hidden = false; };
+    document.getElementById('lhome').onclick = setup;
+  }
+  draw(); window.scrollTo(0, 0);
 }
 const DIRS = {ek: {lab: '영→한', name: '한글 시험', sub: '영어를 보고 뜻을 한글로'}, ke: {lab: '한→영', name: '영어 시험', sub: '뜻을 보고 영어로'}, mx: {lab: '섞어서', name: '섞어서 시험', sub: '앞 절반은 한글, 뒤 절반은 영어 · 단어는 볼 때마다 무작위'}};
 function resKey(id){ return 'vq-res-' + id; }
@@ -412,6 +460,7 @@ function setup(){
     <h2>순서</h2>
     <ol class="steps"><li>시험은 한글 문제(영어 보고 뜻 쓰기)와 영어 문제(뜻 보고 영어 쓰기)가 섞여서 ${n}개 나와요</li>${cur.sents && cur.sents.length ? `<li>문장 빈칸 채우기 ${cur.sents.length}개</li>` : ''}<li>틀린 것만 모아서 다시, 다 맞을 때까지</li><li>공부·시험 기록은 선생님께 <b>자동으로</b> 가요</li></ol>
     <div class="${SHOW_STUDY ? 'two' : ''}">${SHOW_STUDY ? `<button class="go study" id="studybtn">📖 공부하기${studyDone(cur.id) ? ' ✓' : ''}</button>` : ''}${testBtn(cur, 'start', SHOW_STUDY ? '📝 시험 보기' : `${esc(cfg.book)} ${esc(cur.name)} 시작`)}</div>
+    ${SHOW_STUDY ? `<button class="go list" id="listbtn">📋 ${esc(cur.name)} 단어 ${n}개 한눈에 보기</button>` : ''}
     <p class="note need" id="need" hidden>반을 고르고 이름을 먼저 써 주세요.</p>
     ${SHOW_STUDY ? `<p class="note">공부하고 시험 봐도 되고, 바로 시험 봐도 돼요. 공부를 끝낼 때 공부 기록(시간·결과)을 선생님께 보내요.</p>` : ''}
     <p class="note">공부와 시험을 하는 동안 걸린 시간과 얼마나 했는지가 선생님께 자동으로 기록돼요.</p>
@@ -429,6 +478,7 @@ function setup(){
   app.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { cfg.book = b.dataset.book; store.set('vq-book', cfg.book); setup(); });
   app.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { cfg.set = b.dataset.set; setup(); });
   wireTest(cur, 'start');
+  if (SHOW_STUDY) document.getElementById('listbtn').onclick = () => wordList(cur);
   if (SHOW_STUDY) document.getElementById("studybtn").onclick = () => { if (cfg.name.trim() && cfg.cls) return study(cur); const h = document.getElementById('need'); h.textContent = '공부와 시험 기록이 선생님께 가요. 반을 고르고 이름을 먼저 써 주세요.'; h.hidden = false; const f = cfg.cls ? document.getElementById('name') : document.querySelector('[data-cls]'); if (f) { f.scrollIntoView({block: 'center'}); f.focus(); } };
 }
 function readyScreen(){
