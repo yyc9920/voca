@@ -1,0 +1,146 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>수업 중 실시간 보기</title>
+<style>
+:root{--navy:#1d3557;--ink:#1d3557;--sub:#5c6f86;--line:#d7e0ea;--bg:#f4f7fb;--card:#fff;--red:#d62839;--org:#f08c00;--yel:#e9c400;--blue:#2f6fde;--gray:#8a97a8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:10px max(3vw,12px) 8px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:19px;margin:0;font-weight:800;flex:1 1 auto}
+.at{font-size:13px;opacity:.85}
+.tabs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.tabs button,.tool button,.tool select{font:inherit;font-size:15px;font-weight:700;border:2px solid #fff;background:transparent;color:#fff;border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:#fff;color:var(--navy)}
+.tool{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.tool select{border-radius:10px;background:var(--navy);max-width:60vw}
+.sum{display:flex;gap:6px;flex-wrap:wrap;padding:10px max(3vw,12px) 0}
+.sum span{background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700}
+.sum b{font-size:16px}
+main{padding:10px max(3vw,12px) 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}
+.c{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.c.test{border-color:var(--blue)}.c.study{border-color:#7aa7ef}.c.done{border-color:var(--navy)}.c.none{opacity:.55}.c.stale{border-style:dashed}
+.n{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.n b{font-size:18px}
+.n small{color:var(--sub);font-size:13px;white-space:nowrap}
+.st{font-weight:800;font-size:16px}
+.st .r{font-weight:500;color:var(--sub);font-size:14px;display:block}
+.bar{height:8px;background:#e8eef5;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+.c.study .bar i{background:#7aa7ef}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:inherit;font-size:13px;font-weight:700;border-radius:8px;padding:3px 8px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;min-height:30px}
+.chip.t1{background:var(--red);border-color:var(--red);color:#fff}.chip.t2{background:var(--org);border-color:var(--org);color:#fff}.chip.t3{background:var(--yel);border-color:var(--yel);color:#3a2f00}.chip.t0{color:var(--gray)}
+.wr{font-size:13px;color:var(--sub);background:#f4f7fb;border-radius:8px;padding:6px 8px}
+.stale-n{color:var(--gray);font-size:13px;font-weight:700}
+.msg{grid-column:1/-1;text-align:center;color:var(--sub);padding:30px 10px}
+.key{grid-column:1/-1;max-width:420px;margin:30px auto;display:flex;flex-direction:column;gap:10px}
+.key input{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px}
+.key button{font:inherit;font-weight:800;background:var(--navy);color:#fff;border:0;border-radius:10px;padding:10px;min-height:44px}
+.extra{grid-column:1/-1;font-size:14px;color:var(--sub)}
+</style></head><body>
+<header>
+  <div class="top"><h1>수업 중 실시간 보기</h1><span class="at" id="at">불러오는 중…</span></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="tool"><select id="rng" aria-label="범위 고르기"><option value="">모든 범위</option></select><button id="now" type="button">지금 새로</button></div>
+</header>
+<div class="sum" id="sum"></div>
+<main id="list"><p class="msg">불러오는 중…</p></main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbxaD5tP-f144nWkKvpn3S_bTyq3LDLwCZZ5AdU5NzFODh0n4BsuTshN-Ii6dVmMSpCU/exec';
+const CLS = [['Stanford', '스탠포드'], ['MIT', '엠아이티'], ['UPenn', '유펜'], ['Brown', '브라운']];
+const EVERY = 15000, STALE = 5 * 60000;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const norm = s => String(s || '').replace(/\s/g, '').replace(/\d+$/, '');
+let KEY = '', cls = localStorage.getItem('vq-live-cls') || 'MIT', rng = '', DATA = null, busy = false, open = {}, skew = 0;
+const h = location.hash.match(/k=([^&]+)/);
+if (h) { KEY = decodeURIComponent(h[1]); localStorage.setItem('vq-tk', KEY); history.replaceState(null, '', location.pathname); }
+else KEY = localStorage.getItem('vq-tk') || '';
+
+$('tabs').innerHTML = CLS.map(([k, l]) => `<button type="button" data-c="${k}" aria-pressed="${k === cls}">${l}</button>`).join('');
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; cls = b.dataset.c; localStorage.setItem('vq-live-cls', cls); rng = ''; DATA = null; open = {};
+  [...$('tabs').children].forEach(x => x.setAttribute('aria-pressed', x === b)); $('list').innerHTML = '<p class="msg">불러오는 중…</p>'; $('sum').innerHTML = ''; load(); };
+$('rng').onchange = () => { rng = $('rng').value; draw(); };
+$('now').onclick = () => load();
+
+function askKey(err){
+  $('at').textContent = '';
+  $('list').innerHTML = `<form class="key" id="kf"><b>선생님 열쇠를 넣어 주세요</b>${err ? `<span style="color:var(--red)">${esc(err)}</span>` : ''}<input id="ki" autocomplete="off" aria-label="선생님 열쇠"><button>들어가기</button></form>`;
+  $('kf').onsubmit = e => { e.preventDefault(); KEY = $('ki').value.trim(); localStorage.setItem('vq-tk', KEY); load(); };
+}
+
+function load(){
+  if (!KEY) return askKey('');
+  if (busy) return; busy = true;
+  const want = cls;
+  fetch(API + '?tk=' + encodeURIComponent(KEY) + '&cls=' + encodeURIComponent(want) + '&t=' + Date.now(), {cache: 'no-store'})
+    .then(r => r.json()).then(j => {
+      if (want !== cls) return;
+      if (!j.ok) { if (j.err === 'wrong' || j.err === 'locked') { localStorage.removeItem('vq-tk'); KEY = ''; askKey(j.err === 'locked' ? '여러 번 틀려 10분 동안 막혔어요' : '열쇠가 맞지 않아요'); } return; }
+      DATA = j; skew = Date.now() - j.now; draw();
+    })
+    .catch(() => { $('at').textContent = '연결이 잠시 안 돼요 · 다시 시도 중'; })
+    .finally(() => { busy = false; });
+}
+
+function pct(c, n){ return n ? Math.round(c / n * 100) : 0; }
+function tier(p){ const red = cls === 'UPenn' ? 100 : 90; return p < 10 ? 't0' : p >= red ? 't1' : p >= 90 ? 't2' : 't3'; }
+function ago(ms){ const s = Math.max(0, Math.round((Date.now() - skew - ms) / 1000)); return s < 60 ? s + '초 전' : s < 3600 ? Math.floor(s / 60) + '분 전' : Math.floor(s / 3600) + '시간 ' + Math.floor(s % 3600 / 60) + '분 전'; }
+function clock(ms){ const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+// 결과 글 하나를 상태로
+function parse(e){
+  let m;
+  if ((m = e.match(/^(섞어서|영→한|한→영) (\d+)\/(\d+)/))) return {k: 'fin', c: +m[2], n: +m[3], redo: /다시 풀기 끝/.test(e)};
+  if ((m = e.match(/^시험 중 · (?:섞어서|영→한|한→영) (\d+)\/(\d+)/))) return {k: 'test', c: +m[1], n: +m[2], redo: /다시 풀기 (\d+)회차/.test(e)};
+  if (/^시작함/.test(e)) return {k: 'start'};
+  if ((m = e.match(/^공부 (중|완료) · 알아요 (\d+)\/(\d+)/))) return {k: m[1] === '중' ? 'study' : 'sdone', c: +m[2], n: +m[3]};
+  return {k: 'other'};
+}
+
+function draw(){
+  if (!DATA) return;
+  const rows = DATA.rows, ranges = [...new Set(rows.map(r => r[2]))].sort();
+  $('rng').innerHTML = '<option value="">모든 범위</option>' + ranges.map(x => `<option${x === rng ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  const by = {}, names = DATA.roster.map(norm);
+  rows.forEach(r => { if (rng && r[2] !== rng) return; (by[norm(r[1])] = by[norm(r[1])] || []).push(r); });
+  const extra = Object.keys(by).filter(n => !names.includes(n));
+  const cnt = {fin: 0, test: 0, study: 0, none: 0};
+  const card = (nm, label) => {
+    const rs = by[nm] || [];
+    if (!rs.length) { cnt.none++; return `<div class="c none"><div class="n"><b>${esc(label)}</b><small>오늘 기록 없음</small></div></div>`; }
+    const last = rs[rs.length - 1], p = parse(last[3]), old = Date.now() - skew - last[0] > STALE;
+    const chips = [];
+    rs.forEach((r, i) => { const q = parse(r[3]); if (q.k !== 'fin') return;
+      const same = chips.find(c => c.rg === r[2] && c.c === q.c && c.n === q.n);
+      if (same) { if (q.redo) same.redo = true; return; }
+      chips.push({rg: r[2], c: q.c, n: q.n, w: r[4], at: r[0], redo: q.redo, id: nm + '|' + i}); });
+    let cl = '', st = '', bar = '';
+    if (p.k === 'test') { cl = 'test'; st = p.redo ? `🔁 틀린 것 다시 푸는 중` : `📝 시험 중 ${p.c}/${p.n}`; if (!p.redo) bar = pct(p.c, p.n); cnt.test++; }
+    else if (p.k === 'start') { cl = 'test'; st = '📝 시험 시작'; bar = 0; cnt.test++; }
+    else if (p.k === 'study') { cl = 'study'; st = `📖 공부 중 · 알아요 ${p.c}/${p.n}`; bar = pct(p.c, p.n); cnt.study++; }
+    else if (p.k === 'sdone') { cl = 'done'; st = `📖 공부 끝 · 알아요 ${p.c}/${p.n}`; cnt.study++; }
+    else if (p.k === 'fin') { const q = pct(p.c, p.n); cl = 'done'; st = `✓ 시험 끝 ${p.c}/${p.n} · ${q}%`; cnt.fin++; }
+    else { st = esc(last[3]).slice(0, 40); }
+    if (old && (p.k === 'test' || p.k === 'start' || p.k === 'study')) cl += ' stale';
+    const ch = chips.map(c => { const q = pct(c.c, c.n); return `<button type="button" class="chip ${tier(q)}" data-id="${esc(c.id)}" aria-expanded="${!!open[c.id]}">${esc(c.rg.replace(/^(어셔|해커스|EBS) /, ''))} ${q}%${c.redo ? ' · 🔁✓' : ''}</button>`; }).join('');
+    const wr = chips.filter(c => open[c.id]).map(c => `<div class="wr">${clock(c.at)} ${esc(c.rg)} 틀린 단어: ${esc(c.w || '없음')}</div>`).join('');
+    return `<div class="c ${cl}"><div class="n"><b>${esc(label)}</b><small>${ago(last[0])}</small></div>
+      <div class="st">${st}<span class="r">${esc(last[2])}</span></div>
+      ${bar !== '' ? `<div class="bar" role="img" aria-label="${bar}%"><i style="width:${bar}%"></i></div>` : ''}
+      ${old && cl.includes('stale') ? `<span class="stale-n">⏸ ${ago(last[0])} 뒤로 기록 없음</span>` : ''}
+      ${ch ? `<div class="chips">${ch}</div>` : ''}${wr}</div>`;
+  };
+  let html = DATA.roster.map(n => card(norm(n), n.replace(/\d+$/, ''))).join('');
+  if (extra.length) html += `<p class="extra">명단에 없는 이름(오타일 수 있어요)</p>` + extra.map(n => card(n, n)).join('');
+  if (!DATA.roster.length && !extra.length) html = '<p class="msg">이 반 명단이 없어요</p>';
+  $('list').innerHTML = html;
+  $('sum').innerHTML = `<span>✓ 시험 끝 <b>${cnt.fin}</b></span><span>📝 시험 중 <b>${cnt.test}</b></span><span>📖 공부 <b>${cnt.study}</b></span><span>기록 없음 <b>${cnt.none}</b></span>`;
+  $('at').textContent = clock(Date.now()) + ':' + String(new Date().getSeconds()).padStart(2, '0') + ' 갱신 · 15초마다';
+}
+$('list').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; open[b.dataset.id] = !open[b.dataset.id]; draw(); };
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, EVERY);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
+load();
+</script></body></html>
